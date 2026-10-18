@@ -1,5 +1,7 @@
 # LoL Esports Data Lakehouse (Serverless)
 
+[![CI](https://github.com/sudanvannin/lol-esports-data/actions/workflows/ci.yml/badge.svg)](https://github.com/sudanvannin/lol-esports-data/actions/workflows/ci.yml)
+
 Nascido da vontade de criar uma alternativa superior, mais rápida e independente ao *gol.gg*, este projeto evoluiu para um pipeline de dados **100% gratuito e automatizado** de partidas competitivas de League of Legends.
 
 Ele abandona as arquiteturas de dados tradicionais pesadas (como clusters sempre ligados e Bancos SQL pagos) em favor de uma stack **Cloud-Native Serverless** inteligente. Usando **GitHub Actions**, **MotherDuck** e **Render**, o sistema consolida as métricas históricas de ouro, torneios e WinRates diariamente a custo zero, com queries retornando em milissegundos.
@@ -10,6 +12,16 @@ Ele abandona as arquiteturas de dados tradicionais pesadas (como clusters sempre
 - **Data Engine:** DuckDB (Pandas / SQL local)
 - **Data Lake Cloud:** MotherDuck (Managed DuckDB)
 - **Web App:** FastAPI + Jinja HTML (Deploy no Render)
+- **Machine Learning:** scikit-learn + XGBoost (modelo de probabilidade pré-partida)
+- **Qualidade:** pytest (20+ módulos de teste), Black, Ruff e MyPy no CI
+
+## Destaques
+
+- **Ingestão automatizada** de 3 fontes (LoL Esports API, Match Feed, Oracle's Elixir) via GitHub Actions: diária, semanal e refresh rápido a cada 5 minutos para a web.
+- **Lakehouse Bronze → Silver → Gold** com DuckDB, publicado no MotherDuck.
+- **Feature store sem vazamento temporal** (Elo, forma recente, head-to-head, continuidade de elenco) com cerca de 7.900 séries de 11 ligas.
+- **Modelo pré-partida (XGBoost)** com ROC AUC de 0,71 e Brier score de 0,216 no conjunto de teste temporal. Metodologia em [docs/prematch_training.md](docs/prematch_training.md).
+- **Web app** com páginas de jogadores, times, torneios, rankings, comparação e probabilidades de vitória.
 
 ---
 
@@ -85,6 +97,8 @@ lol-esports-data/
 ├── src/                  # Ferramentas originais de ingestão em Python
 ├── scripts/              # Transformações (Bronze -> Silver) e script do MotherDuck
 ├── web/                  # Web App FastAPI completa e páginas HTML (Jinja2)
+├── tests/                # Testes automatizados (pytest)
+├── docs/                 # Plano de validação Gold e treino do modelo
 ├── Dockerfile            # Configuração level de Hosting (Render)
 └── requirements.txt      # Dependências puras
 ```

@@ -17,10 +17,10 @@ def test_connection():
         print("Crie sua conta em https://app.motherduck.com/, pegue o Token nas Settings e rode:")
         if sys.platform == "win32":
             print("  $env:MOTHERDUCK_TOKEN='seu_token_aqui'")
-            print("  python test_motherduck.py")
+            print("  python scripts/dev/check_motherduck.py")
         else:
             print("  export MOTHERDUCK_TOKEN='seu_token_aqui'")
-            print("  python test_motherduck.py")
+            print("  python scripts/dev/check_motherduck.py")
         return
 
     # 2. Conectar remotamente
