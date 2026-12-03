@@ -95,6 +95,7 @@ def test_player_route_renders_champion_avatar(monkeypatch):
             "avg_assists": 6.0,
             "avg_dpm": 610.0,
             "avg_cspm": 8.7,
+            "avg_gd15": 250.0,
         },
     )
     monkeypatch.setattr(
@@ -116,20 +117,32 @@ def test_player_route_renders_champion_avatar(monkeypatch):
         ),
     )
     monkeypatch.setattr(
-        "web.app.db.get_player_champions",
+        "web.app.db.get_player_champion_analytics",
         lambda name, year=None, split=None: pd.DataFrame(
             [
                 {
                     "champion": "Ahri",
                     "games": 4,
+                    "pick_share_pct": 40.0,
                     "winrate": 75.0,
                     "avg_k": 5.0,
                     "avg_d": 2.0,
                     "avg_a": 7.0,
                     "avg_dpm": 640.0,
+                    "avg_gd15": 210.0,
+                    "avg_damage_share_pct": 28.0,
+                    "profile_label": "Comfort pick",
                 }
             ]
         ),
+    )
+    monkeypatch.setattr(
+        "web.app.db.get_player_analytics_summary",
+        lambda name, year=None, split=None: {"available": False},
+    )
+    monkeypatch.setattr(
+        "web.app.db.get_player_role_benchmark",
+        lambda name, year=None, split=None: {"available": False},
     )
     monkeypatch.setattr(
         "web.app.db.get_player_recent_games",

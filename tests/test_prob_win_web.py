@@ -425,3 +425,51 @@ def test_edge_board_route_renders(monkeypatch):
     assert "Edge Board" in response.text
     assert "Bilibili Gaming vs BNK FEARX" in response.text
     assert "Recommend" in response.text
+
+
+def test_edge_board_route_hides_missing_values(monkeypatch):
+    monkeypatch.setattr(
+        "web.app.db.get_edge_board",
+        lambda limit=80, league=None, bookmaker=None, recommended_only=True: pd.DataFrame(
+            [
+                {
+                    "captured_at": "2026-03-23T12:00:00Z",
+                    "match_time": "2026-03-24T15:00:00Z",
+                    "league_code": "FST",
+                    "league_code_label": "First Stand",
+                    "team1_name": "Unknown Team",
+                    "team2_name": "BNK FEARX",
+                    "bookmaker": "Bet365",
+                    "recommend_bet": float("nan"),
+                    "recommendation_reason": "Team could not be resolved.",
+                    "recommended_selection": None,
+                    "recommended_odds": float("nan"),
+                    "recommended_fair_odds": float("nan"),
+                    "recommended_model_probability": float("nan"),
+                    "recommended_edge_pct": float("nan"),
+                    "recommended_ev_pct": float("nan"),
+                    "recommended_kelly_pct": float("nan"),
+                    "model_run_id": None,
+                }
+            ]
+        ),
+    )
+    monkeypatch.setattr(
+        "web.app.db.get_upcoming_match_leagues",
+        lambda: pd.DataFrame(columns=["league", "league_label", "total_matches"]),
+    )
+    monkeypatch.setattr(
+        "web.app.db.get_edge_board_bookmakers",
+        lambda: pd.DataFrame(columns=["bookmaker", "total_rows", "latest_captured_at"]),
+    )
+    monkeypatch.setattr("web.app.db.get_edge_board_meta", lambda: {})
+
+    client = TestClient(app)
+    response = client.get("/edge-board?recommended_only=0")
+    text = " ".join(response.text.split())
+
+    assert response.status_code == 200
+    assert "Unknown Team vs BNK FEARX" in text
+    assert "> nan" not in text.lower()
+    assert "> Hold <" in text
+    assert "> Recommend <" not in text

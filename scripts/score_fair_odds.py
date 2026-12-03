@@ -11,7 +11,8 @@ from pathlib import Path
 sys.path.insert(0, ".")
 sys.stdout.reconfigure(encoding="utf-8")
 
-from src.ml.fair_odds import DEFAULT_LATEST_RUN_POINTER, PrematchFairOddsScorer
+from src.ml.model_registry import DEFAULT_MODEL_REGISTRY_PATH
+from src.ml.winner_scorer import build_winner_scorer
 
 
 def main() -> None:
@@ -33,13 +34,36 @@ def main() -> None:
     parser.add_argument(
         "--run-pointer",
         type=Path,
-        default=DEFAULT_LATEST_RUN_POINTER,
-        help="Path to latest_run.json or another model run pointer",
+        default=None,
+        help="Optional path to latest_run.json or another model run pointer",
+    )
+    parser.add_argument(
+        "--run-dir",
+        type=Path,
+        default=None,
+        help="Optional path to an explicit robust run directory",
+    )
+    parser.add_argument(
+        "--model-type",
+        choices=["baseline", "robust"],
+        default=None,
+        help="Optional winner model family. Defaults to the active registry entry.",
+    )
+    parser.add_argument(
+        "--registry-path",
+        type=Path,
+        default=DEFAULT_MODEL_REGISTRY_PATH,
+        help="Path to the runtime model registry used when no explicit model is passed",
     )
     parser.add_argument("--output", type=Path, default=None, help="Optional path to write the JSON payload")
     args = parser.parse_args()
 
-    scorer = PrematchFairOddsScorer(run_pointer=args.run_pointer)
+    scorer = build_winner_scorer(
+        model_type=args.model_type,
+        run_pointer=args.run_pointer,
+        run_dir=args.run_dir,
+        registry_path=args.registry_path,
+    )
     quote = scorer.score_match(
         team1=args.team1,
         team2=args.team2,

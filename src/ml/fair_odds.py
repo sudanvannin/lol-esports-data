@@ -143,6 +143,20 @@ def _probability_to_fair_odds(probability: float) -> float:
     return float(1.0 / probability)
 
 
+def _validate_market_probability(value: float, *, label: str) -> float:
+    probability = float(value)
+    if not math.isfinite(probability) or not 0.0 <= probability <= 1.0:
+        raise ValueError(f"{label} must be a finite probability between 0 and 1")
+    return probability
+
+
+def _validate_decimal_odds(value: float, *, label: str) -> float:
+    odds = float(value)
+    if not math.isfinite(odds) or odds <= 1.0:
+        raise ValueError(f"{label} must be finite decimal odds greater than 1.0")
+    return odds
+
+
 def compare_two_way_market(
     team1_model_prob: float,
     team2_model_prob: float,
@@ -150,27 +164,38 @@ def compare_two_way_market(
     team2_odds: float,
 ) -> MarketOddsComparison:
     """Remove the vig from a two-way market and compare it to model probabilities."""
-    if team1_odds <= 1.0 or team2_odds <= 1.0:
-        raise ValueError("Decimal odds must be greater than 1.0")
+    team1_prob = _validate_market_probability(
+        team1_model_prob,
+        label="team1_model_prob",
+    )
+    team2_prob = _validate_market_probability(
+        team2_model_prob,
+        label="team2_model_prob",
+    )
+    if not math.isclose(team1_prob + team2_prob, 1.0, rel_tol=0.0, abs_tol=1e-6):
+        raise ValueError("Model probabilities for a two-way market must sum to 1.0")
 
-    team1_raw = 1.0 / float(team1_odds)
-    team2_raw = 1.0 / float(team2_odds)
+    team1_decimal_odds = _validate_decimal_odds(team1_odds, label="team1_odds")
+    team2_decimal_odds = _validate_decimal_odds(team2_odds, label="team2_odds")
+
+    team1_raw = 1.0 / team1_decimal_odds
+    team2_raw = 1.0 / team2_decimal_odds
     total = team1_raw + team2_raw
     team1_devig = team1_raw / total
     team2_devig = team2_raw / total
 
     return MarketOddsComparison(
-        team1_odds=float(team1_odds),
-        team2_odds=float(team2_odds),
+        team1_odds=team1_decimal_odds,
+        team2_odds=team2_decimal_odds,
         team1_implied_prob_raw=float(team1_raw),
         team2_implied_prob_raw=float(team2_raw),
         overround=float(total - 1.0),
         team1_implied_prob_devig=float(team1_devig),
         team2_implied_prob_devig=float(team2_devig),
-        team1_edge_vs_devig=float(team1_model_prob - team1_devig),
-        team2_edge_vs_devig=float(team2_model_prob - team2_devig),
-        team1_ev_per_unit=float(team1_model_prob * float(team1_odds) - 1.0),
-        team2_ev_per_unit=float(team2_model_prob * float(team2_odds) - 1.0),
+        team1_edge_vs_devig=float(team1_prob - team1_devig),
+        team2_edge_vs_devig=float(team2_prob - team2_devig),
+        team1_ev_per_unit=float(team1_prob * team1_decimal_odds - 1.0),
+        team2_ev_per_unit=float(team2_prob * team2_decimal_odds - 1.0),
     )
 
 
@@ -199,23 +224,93 @@ def _iter_game_ids(value: Any) -> list[str]:
 class PrematchFairOddsScorer:
     """Score a future series and return model fair odds."""
 
-    def __init__(self, run_pointer: Path = DEFAULT_LATEST_RUN_POINTER) -> None:
-        pointer_payload = json.loads(run_pointer.read_text(encoding="utf-8"))
-        self.run_id = str(pointer_payload["run_id"])
-        self.output_dir = Path(pointer_payload["output_dir"])
+    def __init__(
+        self,
+        run_pointer: Path = DEFAULT_LATEST_RUN_POINTER,
+        *,
+        run_id: str | None = None,
+        output_dir: Path | str | None = None,
+        metrics_payload: dict[str, Any] | None = None,
+        model_name: str | None = None,
+        model_path: Path | str | None = None,
+        model: Any | None = None,
+        features_path: Path | str | None = None,
+        snapshot_id: str | None = None,
+        snapshot_dir: Path | str | None = None,
+    ) -> None:
+        if metrics_payload is None:
+            pointer_payload = json.loads(run_pointer.read_text(encoding="utf-8"))
+            run_id = str(pointer_payload["run_id"])
+            output_dir = Path(pointer_payload["output_dir"])
+            metrics_path = Path(pointer_payload["metrics_path"])
+            metrics_payload = json.loads(metrics_path.read_text(encoding="utf-8"))
+        elif run_id is None or output_dir is None:
+            raise ValueError(
+                "run_id and output_dir must be provided when metrics_payload is passed explicitly"
+            )
 
-        metrics_path = Path(pointer_payload["metrics_path"])
-        metrics_payload = json.loads(metrics_path.read_text(encoding="utf-8"))
+        resolved_output_dir = Path(output_dir) if output_dir is not None else Path(".")
+        resolved_model_name = (
+            str(model_name)
+            if model_name is not None
+            else str(metrics_payload["best_model_name"])
+        )
+        resolved_features_path = (
+            Path(features_path)
+            if features_path is not None
+            else Path(metrics_payload["features_path"])
+        )
+        resolved_model_path = (
+            Path(model_path)
+            if model_path is not None
+            else resolved_output_dir / f"{resolved_model_name}.pkl"
+        )
+        resolved_snapshot_id = (
+            str(snapshot_id)
+            if snapshot_id is not None
+            else str(metrics_payload["snapshot_id"])
+        )
+        self._initialize_runtime(
+            run_id=str(run_id),
+            output_dir=resolved_output_dir,
+            snapshot_id=resolved_snapshot_id,
+            model_name=resolved_model_name,
+            model_path=resolved_model_path,
+            features_path=resolved_features_path,
+            model=model,
+            snapshot_dir=(Path(snapshot_dir) if snapshot_dir is not None else None),
+        )
 
-        self.snapshot_id = str(metrics_payload["snapshot_id"])
-        self.model_name = str(metrics_payload["best_model_name"])
-        self.model_path = self.output_dir / f"{self.model_name}.pkl"
-        self.features_path = Path(metrics_payload["features_path"])
-        self.snapshot_dir = self.features_path.parent
+    def _initialize_runtime(
+        self,
+        *,
+        run_id: str,
+        output_dir: Path,
+        snapshot_id: str,
+        model_name: str,
+        model_path: Path,
+        features_path: Path,
+        model: Any | None = None,
+        snapshot_dir: Path | None = None,
+    ) -> None:
+        self.run_id = str(run_id)
+        self.output_dir = Path(output_dir)
+        self.snapshot_id = str(snapshot_id)
+        self.model_name = str(model_name)
+        self.model_path = Path(model_path)
+        self.features_path = Path(features_path)
+        self.snapshot_dir = (
+            Path(snapshot_dir) if snapshot_dir is not None else self.features_path.parent
+        )
+        self.model = model if model is not None else self._load_model(self.model_path)
+        self._initialize_feature_store()
 
-        with self.model_path.open("rb") as file_obj:
-            self.model = pickle.load(file_obj)
+    @staticmethod
+    def _load_model(model_path: Path) -> Any:
+        with model_path.open("rb") as file_obj:
+            return pickle.load(file_obj)
 
+    def _initialize_feature_store(self) -> None:
         self.features_df = load_feature_frame(self.features_path)
         self.feature_columns = [
             column
@@ -507,7 +602,7 @@ class PrematchFairOddsScorer:
     ) -> dict[str, dict[str, Any]]:
         team_context: dict[str, dict[str, Any]] = {
             team_key: {
-                "current_roster": tuple(),
+                "current_roster": (),
                 "roster_history": [],
                 "draft_history": [],
                 "latest_fact_series_at": None,
@@ -607,7 +702,7 @@ class PrematchFairOddsScorer:
                 if team_key not in present_keys:
                     continue
                 team_context[team_key]["latest_fact_series_at"] = row.event_time
-                roster = series_rosters.get((str(row.series_key), team_key), tuple())
+                roster = series_rosters.get((str(row.series_key), team_key), ())
                 if roster:
                     team_roster_events[team_key].append((row.event_time, roster))
                 team_draft_history[team_key].extend(series_team_games.get((str(row.series_key), team_key), []))

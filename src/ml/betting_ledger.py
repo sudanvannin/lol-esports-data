@@ -37,11 +37,16 @@ LEDGER_COLUMNS = [
     "edge_probability",
     "ev_per_unit",
     "stake",
+    "kelly_fraction",
+    "stake_kelly_pct",
     "potential_payout",
     "potential_profit",
     "payout",
     "profit_loss",
     "roi_pct",
+    "closing_odds",
+    "closing_implied_prob",
+    "clv_edge_pct",
     "model_name",
     "model_run_id",
     "snapshot_id",
@@ -98,6 +103,7 @@ def create_bet_record(
     model_name: str | None = None,
     model_run_id: str | None = None,
     snapshot_id: str | None = None,
+    kelly_fraction: float | None = None,
     notes: str | None = None,
     created_at: str | None = None,
     bet_id: str | None = None,
@@ -124,6 +130,11 @@ def create_bet_record(
     edge_probability = float(normalized_model_probability - market_implied_probability)
     ev_per_unit = float(normalized_model_probability * float(odds) - 1.0)
     created_at_value = created_at or _utc_now_iso()
+    normalized_kelly = (
+        float(kelly_fraction)
+        if kelly_fraction is not None and not pd.isna(kelly_fraction)
+        else np.nan
+    )
 
     return {
         "bet_id": bet_id or _new_bet_id(),
@@ -146,11 +157,16 @@ def create_bet_record(
         "edge_probability": edge_probability,
         "ev_per_unit": ev_per_unit,
         "stake": float(stake),
+        "kelly_fraction": normalized_kelly,
+        "stake_kelly_pct": np.nan,
         "potential_payout": float(stake * odds),
         "potential_profit": float(stake * (odds - 1.0)),
         "payout": np.nan,
         "profit_loss": np.nan,
         "roi_pct": np.nan,
+        "closing_odds": np.nan,
+        "closing_implied_prob": np.nan,
+        "clv_edge_pct": np.nan,
         "model_name": str(model_name) if model_name else "",
         "model_run_id": str(model_run_id) if model_run_id else "",
         "snapshot_id": str(snapshot_id) if snapshot_id else "",
@@ -222,6 +238,49 @@ def settle_bet(
     return ledger_df.loc[row_index, LEDGER_COLUMNS].to_dict()
 
 
+def settle_bet_with_closing(
+    bet_id: str,
+    result: str,
+    *,
+    closing_odds: float,
+    ledger_path: Path = DEFAULT_LEDGER_PATH,
+    settled_at: str | None = None,
+    notes: str | None = None,
+) -> dict[str, Any]:
+    """Settle a bet and record the closing-line value (CLV) edge.
+
+    ``closing_odds`` is the best price available at market close for the same
+    selection. A positive ``clv_edge_pct`` means we beat the closing line, the
+    strongest long-run predictor of betting profitability.
+    """
+    if closing_odds <= 1.0:
+        raise ValueError("closing_odds must be greater than 1.0")
+
+    settle_bet(
+        bet_id,
+        result,
+        ledger_path=ledger_path,
+        settled_at=settled_at,
+        notes=notes,
+    )
+
+    ledger_df = load_betting_ledger(ledger_path)
+    matching_index = ledger_df.index[ledger_df["bet_id"] == bet_id]
+    if len(matching_index) == 0:
+        raise ValueError(f"bet_id not found after settle: {bet_id}")
+    row_index = matching_index[0]
+
+    taken_odds = float(ledger_df.at[row_index, "odds"])
+    closing_implied_prob = float(1.0 / float(closing_odds))
+    clv_edge_pct = float((taken_odds - closing_odds) / closing_odds) * 100.0
+
+    ledger_df.at[row_index, "closing_odds"] = float(closing_odds)
+    ledger_df.at[row_index, "closing_implied_prob"] = closing_implied_prob
+    ledger_df.at[row_index, "clv_edge_pct"] = clv_edge_pct
+    save_betting_ledger(ledger_df, ledger_path)
+    return ledger_df.loc[row_index, LEDGER_COLUMNS].to_dict()
+
+
 def summarize_betting_ledger(ledger_path: Path = DEFAULT_LEDGER_PATH) -> dict[str, Any]:
     """Return a compact summary for the whole betting ledger."""
     ledger_df = load_betting_ledger(ledger_path)
@@ -241,6 +300,9 @@ def summarize_betting_ledger(ledger_path: Path = DEFAULT_LEDGER_PATH) -> dict[st
             "hit_rate_pct": 0.0,
             "average_edge_probability": 0.0,
             "expected_value_open": 0.0,
+            "clv_sample_size": 0,
+            "average_clv_edge_pct": 0.0,
+            "positive_clv_rate_pct": 0.0,
         }
 
     open_df = ledger_df.loc[ledger_df["status"] == OPEN_RESULT].copy()
@@ -258,6 +320,15 @@ def summarize_betting_ledger(ledger_path: Path = DEFAULT_LEDGER_PATH) -> dict[st
     average_edge_probability = float(ledger_df["edge_probability"].dropna().mean()) if ledger_df["edge_probability"].notna().any() else 0.0
     expected_value_open = float((open_df["ev_per_unit"].fillna(0.0) * open_df["stake"].fillna(0.0)).sum())
 
+    clv_series = settled_df["clv_edge_pct"].dropna() if "clv_edge_pct" in settled_df.columns else pd.Series(dtype=float)
+    clv_sample_size = int(len(clv_series))
+    average_clv_edge_pct = float(clv_series.mean()) if clv_sample_size > 0 else 0.0
+    positive_clv_rate_pct = (
+        float((clv_series > 0.0).sum() / clv_sample_size) * 100.0
+        if clv_sample_size > 0
+        else 0.0
+    )
+
     return {
         "total_bets": int(len(ledger_df)),
         "open_bets": int(len(open_df)),
@@ -273,6 +344,9 @@ def summarize_betting_ledger(ledger_path: Path = DEFAULT_LEDGER_PATH) -> dict[st
         "hit_rate_pct": hit_rate_pct,
         "average_edge_probability": average_edge_probability,
         "expected_value_open": expected_value_open,
+        "clv_sample_size": clv_sample_size,
+        "average_clv_edge_pct": average_clv_edge_pct,
+        "positive_clv_rate_pct": positive_clv_rate_pct,
     }
 
 

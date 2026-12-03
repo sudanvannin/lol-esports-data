@@ -11,14 +11,14 @@ from pathlib import Path
 sys.path.insert(0, ".")
 sys.stdout.reconfigure(encoding="utf-8")
 
+from src.ml.betting_ledger import DEFAULT_LEDGER_PATH
 from src.ml.bookmaker_value import (
     DEFAULT_BOOKMAKER,
     load_moneyline_market_csv,
     record_recommendations_to_ledger,
     score_moneyline_frame,
 )
-from src.ml.betting_ledger import DEFAULT_LEDGER_PATH
-from src.ml.fair_odds import DEFAULT_LATEST_RUN_POINTER
+from src.ml.model_registry import DEFAULT_MODEL_REGISTRY_PATH
 
 
 def _sanitize_for_json(value):
@@ -48,8 +48,26 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--run-pointer",
         type=Path,
-        default=DEFAULT_LATEST_RUN_POINTER,
-        help="Path to prematch latest_run.json",
+        default=None,
+        help="Optional path to latest_run.json for the selected winner model",
+    )
+    parser.add_argument(
+        "--run-dir",
+        type=Path,
+        default=None,
+        help="Optional path to an explicit robust run directory",
+    )
+    parser.add_argument(
+        "--model-type",
+        choices=["baseline", "robust"],
+        default=None,
+        help="Optional winner model family. Defaults to the active registry entry.",
+    )
+    parser.add_argument(
+        "--registry-path",
+        type=Path,
+        default=DEFAULT_MODEL_REGISTRY_PATH,
+        help="Path to the runtime model registry used when no explicit model is passed",
     )
     parser.add_argument(
         "--bookmaker",
@@ -119,7 +137,10 @@ def main() -> None:
     input_df = load_moneyline_market_csv(args.input)
     scored_df = score_moneyline_frame(
         input_df,
+        model_type=args.model_type,
         run_pointer=args.run_pointer,
+        run_dir=args.run_dir,
+        registry_path=args.registry_path,
         min_edge=_pct_to_decimal(args.min_edge_pct),
         min_ev=_pct_to_decimal(args.min_ev_pct),
         min_kelly=_pct_to_decimal(args.min_kelly_pct),
@@ -155,7 +176,10 @@ def main() -> None:
 
     summary = {
         "input_path": str(args.input),
-        "run_pointer": str(args.run_pointer),
+        "model_type": args.model_type,
+        "run_pointer": str(args.run_pointer) if args.run_pointer is not None else None,
+        "run_dir": str(args.run_dir) if args.run_dir is not None else None,
+        "registry_path": str(args.registry_path),
         "rows_total": int(len(scored_df)),
         "rows_scored": int(scored_df["score_available"].fillna(False).sum()),
         "rows_failed": int((~scored_df["score_available"].fillna(False)).sum()),

@@ -218,11 +218,14 @@ async def edge_board_page(
     leagues_df = db.get_upcoming_match_leagues()
     bookmakers_df = db.get_edge_board_bookmakers()
     edge_meta = db.get_edge_board_meta()
+    # Missing values must reach the template as None: NaN is truthy in Jinja and
+    # would render as "nan" and mark unscored rows as recommended bets.
+    rows = rows_df.astype(object).where(rows_df.notna(), None).to_dict("records")
     return templates.TemplateResponse(
         "edge_board.html",
         {
             "request": request,
-            "rows": rows_df.to_dict("records"),
+            "rows": rows,
             "league": league or "",
             "bookmaker": bookmaker or "",
             "recommended_only": show_recommended_only,

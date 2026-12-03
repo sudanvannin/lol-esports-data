@@ -10,6 +10,12 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
+from src.ml.odds_snapshots import (
+    DEFAULT_ODDS_SNAPSHOTS_SCORED_PATH,
+    build_edge_board,
+    build_edge_board_meta,
+    load_snapshot_table,
+)
 from src.upcoming_matches import load_upcoming_matches
 
 logging.basicConfig(
@@ -151,6 +157,52 @@ def upload_to_motherduck(token: str, db_name: str = "lolesports"):
         con.execute(
             "CREATE OR REPLACE TABLE web_upcoming_matches_meta AS SELECT * FROM web_upcoming_matches_meta_df"
         )
+
+        # 7. Upload latest local edge board when odds snapshots are available
+        if DEFAULT_ODDS_SNAPSHOTS_SCORED_PATH.exists():
+            scored_df = load_snapshot_table(DEFAULT_ODDS_SNAPSHOTS_SCORED_PATH)
+            edge_board_df = build_edge_board(scored_df, recommended_only=False)
+            edge_board_meta = build_edge_board_meta(scored_df)
+            edge_board_meta_df = pd.DataFrame(
+                [
+                    {
+                        "source": edge_board_meta.get("source"),
+                        "row_count": int(edge_board_meta.get("row_count", 0)),
+                        "recommendation_count": int(
+                            edge_board_meta.get("recommendation_count", 0)
+                        ),
+                        "latest_captured_at": edge_board_meta.get("latest_captured_at"),
+                        "bookmaker_count": int(
+                            edge_board_meta.get("bookmaker_count", 0)
+                        ),
+                        "model_run_ids_json": json.dumps(
+                            edge_board_meta.get("model_run_ids", []),
+                            ensure_ascii=False,
+                        ),
+                    }
+                ]
+            )
+
+            logger.info(
+                "Creating 'tracking_odds_snapshots_scored' and 'web_edge_board' tables in MotherDuck..."
+            )
+            con.register("tracking_odds_snapshots_scored_df", scored_df)
+            con.execute(
+                "CREATE OR REPLACE TABLE tracking_odds_snapshots_scored AS SELECT * FROM tracking_odds_snapshots_scored_df"
+            )
+            con.register("web_edge_board_df", edge_board_df)
+            con.execute(
+                "CREATE OR REPLACE TABLE web_edge_board AS SELECT * FROM web_edge_board_df"
+            )
+            con.register("web_edge_board_meta_df", edge_board_meta_df)
+            con.execute(
+                "CREATE OR REPLACE TABLE web_edge_board_meta AS SELECT * FROM web_edge_board_meta_df"
+            )
+        else:
+            logger.info(
+                "Skipping edge board upload (%s not found).",
+                DEFAULT_ODDS_SNAPSHOTS_SCORED_PATH,
+            )
 
         # Verify
         logger.info("Verifying tables...")

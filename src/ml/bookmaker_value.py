@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -18,10 +19,10 @@ from src.ml.betting_ledger import (
     save_betting_ledger,
 )
 from src.ml.fair_odds import (
-    DEFAULT_LATEST_RUN_POINTER,
     MarketOddsComparison,
-    PrematchFairOddsScorer,
 )
+from src.ml.model_registry import DEFAULT_MODEL_REGISTRY_PATH
+from src.ml.winner_scorer import build_winner_scorer
 from web.prob_win import build_match_context
 
 DEFAULT_BOOKMAKER = "Bet365"
@@ -43,6 +44,7 @@ MONEYLINE_COLUMN_ALIASES: dict[str, tuple[str, ...]] = {
     "split_name": ("split_name", "split"),
     "playoffs": ("playoffs", "is_playoffs"),
     "bookmaker": ("bookmaker", "sportsbook", "book"),
+    "captured_at": ("captured_at", "snapshot_time", "scraped_at", "collected_at"),
     "stake": ("stake", "unit_stake", "bet_size"),
     "notes": ("notes", "comment", "memo"),
 }
@@ -277,7 +279,7 @@ def _resolve_market_context(row: dict[str, Any]) -> dict[str, Any]:
 def score_moneyline_row(
     row: dict[str, Any],
     *,
-    scorer: PrematchFairOddsScorer,
+    scorer: Any,
     min_edge: float = 0.0,
     min_ev: float = 0.0,
     min_kelly: float = 0.0,
@@ -408,7 +410,11 @@ def score_moneyline_row(
 def score_moneyline_frame(
     frame: pd.DataFrame,
     *,
-    run_pointer: Path = DEFAULT_LATEST_RUN_POINTER,
+    scorer: Any | None = None,
+    model_type: str | None = None,
+    run_pointer: Path | str | None = None,
+    run_dir: Path | str | None = None,
+    registry_path: Path = DEFAULT_MODEL_REGISTRY_PATH,
     min_edge: float = 0.0,
     min_ev: float = 0.0,
     min_kelly: float = 0.0,
@@ -416,11 +422,16 @@ def score_moneyline_frame(
 ) -> pd.DataFrame:
     """Score every row in an imported bookmaker moneyline sheet."""
     normalized = normalize_moneyline_market_frame(frame)
-    scorer = PrematchFairOddsScorer(run_pointer=run_pointer)
+    resolved_scorer = scorer or build_winner_scorer(
+        model_type=model_type,
+        run_pointer=run_pointer,
+        run_dir=run_dir,
+        registry_path=registry_path,
+    )
     records = [
         score_moneyline_row(
             row,
-            scorer=scorer,
+            scorer=resolved_scorer,
             min_edge=min_edge,
             min_ev=min_ev,
             min_kelly=min_kelly,
@@ -486,9 +497,16 @@ def record_recommendations_to_ledger(
     *,
     ledger_path: Path = DEFAULT_LEDGER_PATH,
     default_stake: float = 1.0,
+    stake_resolver: Callable[[dict[str, Any]], float] | None = None,
     notes_prefix: str = "Imported from score_bet365_value.py",
 ) -> dict[str, Any]:
-    """Append recommended moneyline bets to the ledger, skipping duplicates."""
+    """Append recommended moneyline bets to the ledger, skipping duplicates.
+
+    When ``stake_resolver`` is provided it receives each candidate row and
+    returns the stake to record; otherwise ``default_stake`` is used. This lets
+    the operator wire a fractional-Kelly resolver that sizes bets against the
+    live bankroll.
+    """
     if default_stake <= 0.0:
         raise ValueError("default_stake must be greater than 0.0")
 
@@ -503,12 +521,27 @@ def record_recommendations_to_ledger(
         scored_df["recommend_bet"].fillna(False) & scored_df["score_available"].fillna(False)
     ].copy()
     for row in candidate_df.to_dict(orient="records"):
-        stake = row.get("stake")
-        normalized_stake = (
-            float(stake)
-            if stake is not None and not pd.isna(stake) and float(stake) > 0.0
-            else float(default_stake)
-        )
+        if stake_resolver is not None:
+            try:
+                normalized_stake = float(stake_resolver(row))
+            except Exception:
+                normalized_stake = float(default_stake)
+        else:
+            stake = row.get("stake")
+            normalized_stake = (
+                float(stake)
+                if stake is not None and not pd.isna(stake) and float(stake) > 0.0
+                else float(default_stake)
+            )
+        if normalized_stake <= 0.0:
+            skipped.append(
+                {
+                    "selection": str(row.get("recommended_selection") or ""),
+                    "match_time": str(row.get("match_time") or ""),
+                    "reason": "Resolved stake was non-positive.",
+                }
+            )
+            continue
         notes = " | ".join(
             part
             for part in (
@@ -517,6 +550,12 @@ def record_recommendations_to_ledger(
                 _string_or_empty(row.get("recommendation_reason")),
             )
             if part
+        )
+        kelly_pct = row.get("recommended_kelly_pct")
+        kelly_fraction = (
+            float(kelly_pct) / 100.0
+            if kelly_pct is not None and not pd.isna(kelly_pct)
+            else None
         )
         record = create_bet_record(
             match_time=str(row["match_time"]),
@@ -534,6 +573,7 @@ def record_recommendations_to_ledger(
             model_name=_string_or_empty(row.get("model_name")),
             model_run_id=_string_or_empty(row.get("model_run_id")),
             snapshot_id=_string_or_empty(row.get("snapshot_id")),
+            kelly_fraction=kelly_fraction,
             notes=notes,
         )
         duplicate_mask = _ledger_duplicate_mask(ledger_df, record)

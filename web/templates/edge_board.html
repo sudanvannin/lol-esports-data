@@ -1,0 +1,203 @@
+{% extends "base.html" %}
+{% block title %}LoL Esports Stats - Edge Board{% endblock %}
+{% block content %}
+
+<div class="flex flex-col gap-6">
+    <section class="rounded-2xl border border-gray-800 bg-gradient-to-br from-gray-950 via-gray-900 to-emerald-950/40 p-6">
+        <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+            <div>
+                <div class="text-xs uppercase tracking-[0.24em] text-emerald-300">Pre-bet control</div>
+                <h1 class="mt-2 text-3xl font-semibold text-gray-100">Edge Board</h1>
+                <p class="mt-2 max-w-3xl text-sm text-gray-400">
+                    Latest imported bookmaker snapshots scored by the active winner model, ranked by edge and expected value.
+                </p>
+            </div>
+            <form method="get" action="/edge-board" class="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-end">
+                <label class="text-xs text-gray-500">
+                    League
+                    <select name="league" class="site-filter-select mt-1 w-48 rounded-lg px-3 py-2 text-sm">
+                        <option value="">All leagues</option>
+                        {% for option in available_leagues %}
+                        <option value="{{ option.league }}" {% if league == option.league %}selected{% endif %}>
+                            {{ option.league_label or option.league }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <label class="text-xs text-gray-500">
+                    Bookmaker
+                    <select name="bookmaker" class="site-filter-select mt-1 w-48 rounded-lg px-3 py-2 text-sm">
+                        <option value="">All books</option>
+                        {% for option in available_bookmakers %}
+                        <option value="{{ option.bookmaker }}" {% if bookmaker == option.bookmaker %}selected{% endif %}>
+                            {{ option.bookmaker }}{% if option.total_rows %} ({{ option.total_rows }}){% endif %}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <label class="text-xs text-gray-500">
+                    Rows
+                    <select name="recommended_only" class="site-filter-select mt-1 w-40 rounded-lg px-3 py-2 text-sm">
+                        <option value="1" {% if recommended_only %}selected{% endif %}>Recommended only</option>
+                        <option value="0" {% if not recommended_only %}selected{% endif %}>All rows</option>
+                    </select>
+                </label>
+                <label class="text-xs text-gray-500">
+                    Limit
+                    <input
+                        type="number"
+                        name="limit"
+                        min="1"
+                        max="300"
+                        value="{{ limit }}"
+                        class="site-filter-input mt-1 w-24 rounded-lg px-3 py-2 text-sm"
+                    >
+                </label>
+                <div class="flex gap-2">
+                    <button type="submit" class="site-filter-button">Filter</button>
+                    <a href="/edge-board" class="site-filter-reset">Reset</a>
+                </div>
+            </form>
+        </div>
+
+        {% if edge_meta %}
+        <div class="mt-5 grid gap-3 md:grid-cols-4">
+            <div class="rounded-2xl border border-gray-800 bg-gray-950/60 p-4">
+                <div class="text-xs uppercase tracking-[0.14em] text-gray-500">Rows tracked</div>
+                <div class="mt-2 text-2xl font-semibold text-white">{{ edge_meta.row_count or 0 }}</div>
+            </div>
+            <div class="rounded-2xl border border-gray-800 bg-gray-950/60 p-4">
+                <div class="text-xs uppercase tracking-[0.14em] text-gray-500">Recommendations</div>
+                <div class="mt-2 text-2xl font-semibold text-emerald-300">{{ edge_meta.recommendation_count or 0 }}</div>
+            </div>
+            <div class="rounded-2xl border border-gray-800 bg-gray-950/60 p-4">
+                <div class="text-xs uppercase tracking-[0.14em] text-gray-500">Books</div>
+                <div class="mt-2 text-2xl font-semibold text-white">{{ edge_meta.bookmaker_count or 0 }}</div>
+            </div>
+            <div class="rounded-2xl border border-gray-800 bg-gray-950/60 p-4">
+                <div class="text-xs uppercase tracking-[0.14em] text-gray-500">Latest capture</div>
+                <div class="mt-2 text-sm font-semibold text-white">{{ edge_meta.latest_captured_at or "n/a" }}</div>
+            </div>
+        </div>
+        {% endif %}
+    </section>
+
+    <section class="rounded-2xl border border-gray-800 bg-gray-900 p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <div class="text-xs uppercase tracking-[0.18em] text-gray-500">Opportunity grid</div>
+                <h2 class="mt-2 text-xl font-semibold text-white">Latest snapshot per match and bookmaker</h2>
+            </div>
+            <span class="rounded-full border border-gray-700 px-3 py-1 text-xs text-gray-400">{{ rows|length }} rows</span>
+        </div>
+
+        {% if rows %}
+        <div class="mt-5 overflow-x-auto">
+            <table class="w-full min-w-[1180px] text-sm">
+                <thead class="text-xs uppercase tracking-[0.14em] text-gray-500">
+                    <tr class="border-b border-gray-800">
+                        <th class="px-3 py-3 text-left">Match</th>
+                        <th class="px-3 py-3 text-left">Book</th>
+                        <th class="px-3 py-3 text-left">Pick</th>
+                        <th class="px-3 py-3 text-center">Market odds</th>
+                        <th class="px-3 py-3 text-center">Fair odds</th>
+                        <th class="px-3 py-3 text-center">Model %</th>
+                        <th class="px-3 py-3 text-center">Edge</th>
+                        <th class="px-3 py-3 text-center">EV</th>
+                        <th class="px-3 py-3 text-center">Kelly</th>
+                        <th class="px-3 py-3 text-left">Status</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-800">
+                    {% for row in rows %}
+                    {% set is_pick = row.recommend_bet %}
+                    <tr class="{% if is_pick %}bg-emerald-500/5{% endif %}">
+                        <td class="px-3 py-3">
+                            <div class="font-semibold text-white">{{ row.team1_name }} vs {{ row.team2_name }}</div>
+                            <div class="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-500">
+                                <span>{{ row.league_code_label or row.league_code }}</span>
+                                <span>{{ row.match_time }}</span>
+                                <span>Captured {{ row.captured_at }}</span>
+                            </div>
+                        </td>
+                        <td class="px-3 py-3 text-gray-300">{{ row.bookmaker }}</td>
+                        <td class="px-3 py-3">
+                            {% if row.recommended_selection %}
+                            <div class="font-semibold {% if is_pick %}text-emerald-300{% else %}text-gray-200{% endif %}">
+                                {{ row.recommended_selection }}
+                            </div>
+                            {% else %}
+                            <div class="text-gray-500">No bet</div>
+                            {% endif %}
+                        </td>
+                        <td class="px-3 py-3 text-center text-gray-200">
+                            {% if row.recommended_odds is not none %}
+                            {{ "%.2f"|format(row.recommended_odds) }}
+                            {% else %}
+                            -
+                            {% endif %}
+                        </td>
+                        <td class="px-3 py-3 text-center text-gray-200">
+                            {% if row.recommended_fair_odds is not none %}
+                            {{ "%.2f"|format(row.recommended_fair_odds) }}
+                            {% else %}
+                            -
+                            {% endif %}
+                        </td>
+                        <td class="px-3 py-3 text-center text-cyan-300">
+                            {% if row.recommended_model_probability is not none %}
+                            {{ "%.1f"|format(row.recommended_model_probability * 100) }}%
+                            {% else %}
+                            -
+                            {% endif %}
+                        </td>
+                        <td class="px-3 py-3 text-center {% if row.recommended_edge_pct and row.recommended_edge_pct > 0 %}text-emerald-300{% else %}text-gray-400{% endif %}">
+                            {% if row.recommended_edge_pct is not none %}
+                            {{ "%.1f"|format(row.recommended_edge_pct) }}%
+                            {% else %}
+                            -
+                            {% endif %}
+                        </td>
+                        <td class="px-3 py-3 text-center {% if row.recommended_ev_pct and row.recommended_ev_pct > 0 %}text-emerald-300{% else %}text-gray-400{% endif %}">
+                            {% if row.recommended_ev_pct is not none %}
+                            {{ "%.1f"|format(row.recommended_ev_pct) }}%
+                            {% else %}
+                            -
+                            {% endif %}
+                        </td>
+                        <td class="px-3 py-3 text-center text-amber-300">
+                            {% if row.recommended_kelly_pct is not none %}
+                            {{ "%.1f"|format(row.recommended_kelly_pct) }}%
+                            {% else %}
+                            -
+                            {% endif %}
+                        </td>
+                        <td class="px-3 py-3">
+                            {% if is_pick %}
+                            <div class="inline-flex rounded-full border border-emerald-500/40 bg-emerald-500/10 px-3 py-1 text-xs font-semibold uppercase tracking-[0.14em] text-emerald-200">
+                                Recommend
+                            </div>
+                            {% else %}
+                            <div class="inline-flex rounded-full border border-gray-700 bg-gray-950/70 px-3 py-1 text-xs font-semibold uppercase tracking-[0.14em] text-gray-400">
+                                Hold
+                            </div>
+                            {% endif %}
+                            <div class="mt-2 text-xs text-gray-500">{{ row.recommendation_reason }}</div>
+                            {% if row.model_run_id %}
+                            <div class="mt-1 text-[11px] text-gray-600">Run {{ row.model_run_id }}</div>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="mt-5 rounded-2xl border border-dashed border-gray-800 bg-gray-950/40 px-4 py-10 text-center text-sm text-gray-500">
+            No odds snapshots found for the selected filters. Import a CSV with `scripts/import_odds_snapshots.py` first.
+        </div>
+        {% endif %}
+    </section>
+</div>
+
+{% endblock %}
