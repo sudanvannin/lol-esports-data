@@ -24,13 +24,13 @@ def test_connection():
         return
 
     # 2. Conectar remotamente
-    print(f"✅ Token encontrado! Conectando ao MotherDuck...")
+    print("✅ Token encontrado! Conectando ao MotherDuck...")
     try:
         # A mágica acontece aqui: ao invés de ":memory:", conectamos via rede (md:lolesports)
         con = duckdb.connect(f"md:lolesports?motherduck_token={token}")
         
         # 3. Testar leitura
-        print(f"✅ Conexão estabelecida com sucesso!")
+        print("✅ Conexão estabelecida com sucesso!")
         print("Vejamos as tabelas que existem lá na Nuvem:")
         
         tables = con.execute("SHOW TABLES").fetchall()

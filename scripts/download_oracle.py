@@ -4,8 +4,6 @@ They have CSVs with complete match and player data since 2014.
 """
 
 import httpx
-import gzip
-import shutil
 from pathlib import Path
 from datetime import datetime
 

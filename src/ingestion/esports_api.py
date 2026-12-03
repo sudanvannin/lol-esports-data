@@ -24,7 +24,6 @@ from typing import Any
 
 import httpx
 from tenacity import (
-    RetryError,
     retry,
     retry_if_exception_type,
     stop_after_attempt,
@@ -32,7 +31,7 @@ from tenacity import (
 )
 
 from src.config import get_settings
-from src.models.esports import League, Match, MatchState, Team, Tournament
+from src.models.esports import League, Tournament
 
 logger = logging.getLogger(__name__)
 
@@ -424,7 +423,7 @@ async def main():
             print(f"Found {len(tournaments)} tournaments")
 
             if tournaments:
-                print(f"\nGetting completed matches...")
+                print("\nGetting completed matches...")
                 matches = await client.get_completed_matches(cblol.id)
                 print(f"Found {len(matches)} completed matches")
 

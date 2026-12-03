@@ -1,8 +1,6 @@
 """Tests for configuration management."""
 
-import os
 
-import pytest
 
 from src.config import (
     APISettings,

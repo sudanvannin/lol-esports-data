@@ -1,6 +1,5 @@
 """Tests for ingestion modules."""
 
-import pytest
 
 from src.ingestion.esports_api import DEFAULT_API_KEY, LoLEsportsClient
 from src.ingestion.oracle_elixir import (

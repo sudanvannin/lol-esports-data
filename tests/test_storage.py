@@ -81,7 +81,7 @@ class TestLocalStorageBackend:
         """Should write and read bytes."""
         content = b"test content"
 
-        path = backend.write(content, "test/file.txt")
+        backend.write(content, "test/file.txt")
         result = backend.read("test/file.txt")
 
         assert result == content

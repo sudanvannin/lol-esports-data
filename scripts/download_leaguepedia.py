@@ -145,9 +145,9 @@ def main():
     print("=" * 70)
     
     # Download all datasets
-    matches = download_match_results()
-    players = download_player_info()
-    player_stats = download_player_stats()  # Individual player stats per game
+    download_match_results()
+    download_player_info()
+    download_player_stats()  # Individual player stats per game
     
     end_time = datetime.now()
     duration = (end_time - start_time).total_seconds()

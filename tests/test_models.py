@@ -6,15 +6,12 @@ import pytest
 from pydantic import ValidationError
 
 from src.models.esports import (
-    Champion,
     Game,
     GameParticipant,
     GameState,
-    GameStats,
     League,
     Match,
     MatchState,
-    Player,
     Role,
     Side,
     Team,
