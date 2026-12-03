@@ -96,7 +96,9 @@ def _cache_key_for_path(path: Path) -> tuple[str, int]:
 
 
 @lru_cache(maxsize=4)
-def _winner_scorer_state_cached(_cache_key: tuple[str, int]) -> tuple[Any | None, str | None]:
+def _winner_scorer_state_cached(
+    _cache_key: tuple[str, int]
+) -> tuple[Any | None, str | None]:
     try:
         from src.ml.model_registry import DEFAULT_MODEL_REGISTRY_PATH
         from src.ml.winner_scorer import build_winner_scorer
@@ -385,7 +387,9 @@ def _build_edge_signal(
     }
 
 
-def _confidence_tier(confidence_gap_pct: float, disagreement_pct: float | None) -> tuple[str, str]:
+def _confidence_tier(
+    confidence_gap_pct: float, disagreement_pct: float | None
+) -> tuple[str, str]:
     spread = float(disagreement_pct or 0.0)
     if confidence_gap_pct >= 28.0 and spread <= 4.0:
         return (
@@ -483,14 +487,15 @@ def build_match_explainability(match_row: dict[str, Any]) -> dict[str, Any]:
             )
         )
 
-    recent_sample = float(feature_row.get("team1_recent5_series_count", 0) or 0) + float(
-        feature_row.get("team2_recent5_series_count", 0) or 0
-    )
+    recent_sample = float(
+        feature_row.get("team1_recent5_series_count", 0) or 0
+    ) + float(feature_row.get("team2_recent5_series_count", 0) or 0)
     if recent_sample >= 4:
         signals.append(
             _build_edge_signal(
                 title="Recent form",
-                diff=float(feature_row.get("recent5_series_win_rate_diff", 0.0)) * 100.0,
+                diff=float(feature_row.get("recent5_series_win_rate_diff", 0.0))
+                * 100.0,
                 scale=10.0,
                 team1_name=team1_name,
                 team2_name=team2_name,
@@ -499,9 +504,9 @@ def build_match_explainability(match_row: dict[str, Any]) -> dict[str, Any]:
             )
         )
 
-    long_run_sample = float(feature_row.get("team1_prior_series_count", 0) or 0) + float(
-        feature_row.get("team2_prior_series_count", 0) or 0
-    )
+    long_run_sample = float(
+        feature_row.get("team1_prior_series_count", 0) or 0
+    ) + float(feature_row.get("team2_prior_series_count", 0) or 0)
     if long_run_sample >= 12:
         signals.append(
             _build_edge_signal(
@@ -515,9 +520,9 @@ def build_match_explainability(match_row: dict[str, Any]) -> dict[str, Any]:
             )
         )
 
-    patch_sample = float(feature_row.get("team1_patch_prior_series_count", 0) or 0) + float(
-        feature_row.get("team2_patch_prior_series_count", 0) or 0
-    )
+    patch_sample = float(
+        feature_row.get("team1_patch_prior_series_count", 0) or 0
+    ) + float(feature_row.get("team2_patch_prior_series_count", 0) or 0)
     if patch_sample >= 4:
         signals.append(
             _build_edge_signal(
@@ -531,9 +536,9 @@ def build_match_explainability(match_row: dict[str, Any]) -> dict[str, Any]:
             )
         )
 
-    split_sample = float(feature_row.get("team1_split_prior_series_count", 0) or 0) + float(
-        feature_row.get("team2_split_prior_series_count", 0) or 0
-    )
+    split_sample = float(
+        feature_row.get("team1_split_prior_series_count", 0) or 0
+    ) + float(feature_row.get("team2_split_prior_series_count", 0) or 0)
     if split_sample >= 4:
         signals.append(
             _build_edge_signal(
@@ -562,7 +567,9 @@ def build_match_explainability(match_row: dict[str, Any]) -> dict[str, Any]:
             )
         )
 
-    continuity_diff = float(feature_row.get("recent3_avg_roster_overlap_diff", 0.0) or 0.0)
+    continuity_diff = float(
+        feature_row.get("recent3_avg_roster_overlap_diff", 0.0) or 0.0
+    )
     if abs(continuity_diff) > 0.01:
         signals.append(
             _build_edge_signal(
@@ -602,13 +609,19 @@ def build_match_explainability(match_row: dict[str, Any]) -> dict[str, Any]:
     ]
     if disagreement_pct is None:
         agreement_label = "Single-model output"
-        agreement_note = "This deploy is serving one winner model instead of an ensemble."
+        agreement_note = (
+            "This deploy is serving one winner model instead of an ensemble."
+        )
     elif disagreement_pct <= 3.0:
         agreement_label = "Tight agreement"
-        agreement_note = "The ensemble models are tightly clustered around the same read."
+        agreement_note = (
+            "The ensemble models are tightly clustered around the same read."
+        )
     elif disagreement_pct <= 6.5:
         agreement_label = "Moderate spread"
-        agreement_note = "The ensemble agrees on direction, but not on exact confidence."
+        agreement_note = (
+            "The ensemble agrees on direction, but not on exact confidence."
+        )
     else:
         agreement_label = "High disagreement"
         agreement_note = "Submodels disagree materially, so the read is more fragile."
@@ -626,17 +639,27 @@ def build_match_explainability(match_row: dict[str, Any]) -> dict[str, Any]:
         },
         {
             "label": "Patch sample",
-            "team1_value": int(feature_row.get("team1_patch_prior_series_count", 0) or 0),
-            "team2_value": int(feature_row.get("team2_patch_prior_series_count", 0) or 0),
+            "team1_value": int(
+                feature_row.get("team1_patch_prior_series_count", 0) or 0
+            ),
+            "team2_value": int(
+                feature_row.get("team2_patch_prior_series_count", 0) or 0
+            ),
         },
         {
             "label": "Split sample",
-            "team1_value": int(feature_row.get("team1_split_prior_series_count", 0) or 0),
-            "team2_value": int(feature_row.get("team2_split_prior_series_count", 0) or 0),
+            "team1_value": int(
+                feature_row.get("team1_split_prior_series_count", 0) or 0
+            ),
+            "team2_value": int(
+                feature_row.get("team2_split_prior_series_count", 0) or 0
+            ),
         },
     ]
 
-    lead_signals = ", ".join(item["title"].lower() for item in signals[:2]) if signals else ""
+    lead_signals = (
+        ", ".join(item["title"].lower() for item in signals[:2]) if signals else ""
+    )
     summary = (
         f"{favorite_name} projects as the favorite mainly through {lead_signals}."
         if lead_signals
@@ -660,7 +683,9 @@ def build_match_explainability(match_row: dict[str, Any]) -> dict[str, Any]:
             "calibration_method": getattr(quote, "calibration_method", "single_model"),
             "models": model_rows,
         },
-        "warnings": list(dict.fromkeys(list(getattr(quote, "warnings", [])) + list(warnings))),
+        "warnings": list(
+            dict.fromkeys(list(getattr(quote, "warnings", [])) + list(warnings))
+        ),
     }
 
 

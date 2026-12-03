@@ -14,6 +14,7 @@ from src.ml.odds_snapshots import (
     build_edge_board_meta,
     load_snapshot_table,
 )
+
 from .official_schedule import load_official_schedule_snapshot
 from .upcoming_matches import load_upcoming_matches
 
@@ -315,7 +316,10 @@ def _load_local_edge_board_cached():
         return _edge_board_cache_df.copy(), dict(_edge_board_cache_meta or {})
 
     with _edge_board_cache_lock:
-        if _edge_board_cache_df is not None and _edge_board_cache_mtime == current_mtime:
+        if (
+            _edge_board_cache_df is not None
+            and _edge_board_cache_mtime == current_mtime
+        ):
             return _edge_board_cache_df.copy(), dict(_edge_board_cache_meta or {})
 
         scored_df = load_snapshot_table(DEFAULT_ODDS_SNAPSHOTS_SCORED_PATH)
@@ -766,8 +770,12 @@ def get_edge_board_bookmakers():
         return pd.DataFrame(columns=["bookmaker", "total_rows", "latest_captured_at"])
     return (
         local_df.groupby("bookmaker", as_index=False)
-        .agg(total_rows=("bookmaker", "count"), latest_captured_at=("captured_at", "max"))
-        .sort_values(["latest_captured_at", "bookmaker"], ascending=[False, True], kind="stable")
+        .agg(
+            total_rows=("bookmaker", "count"), latest_captured_at=("captured_at", "max")
+        )
+        .sort_values(
+            ["latest_captured_at", "bookmaker"], ascending=[False, True], kind="stable"
+        )
         .reset_index(drop=True)
     )
 
@@ -1317,9 +1325,9 @@ def get_home_model_watchlist(limit: int = 6):
     merged_df["confidence_gap_pct"] = (
         merged_df["team1_win_pct"] - merged_df["team2_win_pct"]
     ).abs()
-    merged_df["favorite_prob_pct"] = merged_df[
-        ["team1_win_pct", "team2_win_pct"]
-    ].max(axis=1)
+    merged_df["favorite_prob_pct"] = merged_df[["team1_win_pct", "team2_win_pct"]].max(
+        axis=1
+    )
     merged_df["favorite_name"] = merged_df.apply(
         lambda row: row.get("favorite_name")
         or (
@@ -1761,7 +1769,9 @@ def get_player_role_benchmark(
             "available": False,
             "position": position,
             "peer_count": 0,
-            "scope_label": f"{year} {split}".strip() if year or split else "All available games",
+            "scope_label": (
+                f"{year} {split}".strip() if year or split else "All available games"
+            ),
             "impact_index": 0.0,
             "impact_label": "Unavailable",
             "impact_note": "No role benchmark is available for this slice yet.",
@@ -1774,7 +1784,9 @@ def get_player_role_benchmark(
             "available": False,
             "position": position,
             "peer_count": int(len(peers)),
-            "scope_label": f"{year} {split}".strip() if year or split else "All available games",
+            "scope_label": (
+                f"{year} {split}".strip() if year or split else "All available games"
+            ),
             "impact_index": 0.0,
             "impact_label": "Unavailable",
             "impact_note": "The selected slice does not have enough games for a benchmark.",
@@ -1801,7 +1813,9 @@ def get_player_role_benchmark(
         if clean.empty:
             return 50.0
         if len(clean) == 1:
-            return 100.0 if abs(_safe_float(clean.iloc[0]) - player_value) < 1e-9 else 50.0
+            return (
+                100.0 if abs(_safe_float(clean.iloc[0]) - player_value) < 1e-9 else 50.0
+            )
         ranked = clean.rank(pct=True, method="average")
         target_idx = clean.index[clean == player_value]
         if len(target_idx) > 0:
@@ -1815,13 +1829,17 @@ def get_player_role_benchmark(
     for column, label, decimals in metrics_config:
         player_value = round(_safe_float(target.get(column)), decimals)
         peer_avg = round(
-            float(pd.to_numeric(peer_pool[column], errors="coerce").dropna().mean())
-            if column in peer_pool and not peer_pool.empty
-            else player_value,
+            (
+                float(pd.to_numeric(peer_pool[column], errors="coerce").dropna().mean())
+                if column in peer_pool and not peer_pool.empty
+                else player_value
+            ),
             decimals,
         )
         delta = round(player_value - peer_avg, decimals)
-        percentile = _percentile(pd.to_numeric(peers[column], errors="coerce"), player_value)
+        percentile = _percentile(
+            pd.to_numeric(peers[column], errors="coerce"), player_value
+        )
         percentiles_for_index[column] = percentile
 
         if percentile >= 80.0:
@@ -1833,7 +1851,9 @@ def get_player_role_benchmark(
         else:
             strength_label = "Below field"
 
-        delta_threshold = 10.0 if column == "avg_dpm" else (60.0 if column == "avg_gd15" else 1.0)
+        delta_threshold = (
+            10.0 if column == "avg_dpm" else (60.0 if column == "avg_gd15" else 1.0)
+        )
         if delta > delta_threshold:
             tone = "up"
         elif delta < -delta_threshold:
@@ -1847,7 +1867,9 @@ def get_player_role_benchmark(
                 "player_value": player_value,
                 "peer_avg": peer_avg,
                 "delta": delta,
-                "delta_text": f"{delta:+.{decimals}f}" if decimals else f"{int(delta):+d}",
+                "delta_text": (
+                    f"{delta:+.{decimals}f}" if decimals else f"{int(delta):+d}"
+                ),
                 "percentile": percentile,
                 "percentile_label": f"{_ordinal_label(percentile)} pct",
                 "strength_label": strength_label,
@@ -1885,7 +1907,9 @@ def get_player_role_benchmark(
         impact_note = "The profile sits close to the middle of the position."
     else:
         impact_label = "Below current role baseline"
-        impact_note = "This slice trails the positional baseline on several core metrics."
+        impact_note = (
+            "This slice trails the positional baseline on several core metrics."
+        )
 
     scope_label = f"{year} {split}".strip() if year or split else "All available games"
     return {
@@ -1985,7 +2009,9 @@ def get_player_analytics_summary(
             "pool_note": "Champion-pool read is not available.",
         }
 
-    def _mean(frame: pd.DataFrame, column: str, scale: float = 1.0, digits: int = 1) -> float:
+    def _mean(
+        frame: pd.DataFrame, column: str, scale: float = 1.0, digits: int = 1
+    ) -> float:
         if frame.empty or column not in frame.columns:
             return 0.0
         values = pd.to_numeric(frame[column], errors="coerce").dropna()
@@ -2007,16 +2033,32 @@ def get_player_analytics_summary(
     recent_df = player_df.head(recent_games).copy()
     previous_df = player_df.iloc[recent_games : recent_games * 2].copy()
 
-    winrate = round(float(pd.to_numeric(player_df["result"], errors="coerce").fillna(0.0).mean()) * 100.0, 1)
-    recent_winrate = round(float(pd.to_numeric(recent_df["result"], errors="coerce").fillna(0.0).mean()) * 100.0, 1)
+    winrate = round(
+        float(pd.to_numeric(player_df["result"], errors="coerce").fillna(0.0).mean())
+        * 100.0,
+        1,
+    )
+    recent_winrate = round(
+        float(pd.to_numeric(recent_df["result"], errors="coerce").fillna(0.0).mean())
+        * 100.0,
+        1,
+    )
     previous_winrate = (
-        round(float(pd.to_numeric(previous_df["result"], errors="coerce").fillna(0.0).mean()) * 100.0, 1)
+        round(
+            float(
+                pd.to_numeric(previous_df["result"], errors="coerce").fillna(0.0).mean()
+            )
+            * 100.0,
+            1,
+        )
         if not previous_df.empty
         else recent_winrate
     )
     winrate_delta = round(recent_winrate - previous_winrate, 1)
     recent_dpm = _mean(recent_df, "dpm", digits=0)
-    previous_dpm = _mean(previous_df, "dpm", digits=0) if not previous_df.empty else recent_dpm
+    previous_dpm = (
+        _mean(previous_df, "dpm", digits=0) if not previous_df.empty else recent_dpm
+    )
     dpm_delta = round(recent_dpm - previous_dpm, 1)
 
     avg_damage_share_pct = _mean(player_df, "damageshare", scale=100.0, digits=1)
@@ -2027,7 +2069,9 @@ def get_player_analytics_summary(
         float(
             (
                 pd.to_numeric(player_df["firstbloodkill"], errors="coerce").fillna(0.0)
-                + pd.to_numeric(player_df["firstbloodassist"], errors="coerce").fillna(0.0)
+                + pd.to_numeric(player_df["firstbloodassist"], errors="coerce").fillna(
+                    0.0
+                )
             ).mean()
         )
         * 100.0,
@@ -2069,27 +2113,43 @@ def get_player_analytics_summary(
         trend_note = "Recent results and output have slipped versus the prior window."
     else:
         trend_label = "Stable"
-        trend_note = "Recent performance is broadly aligned with the previous run of games."
+        trend_note = (
+            "Recent performance is broadly aligned with the previous run of games."
+        )
 
     if avg_gd15 >= 250 and avg_xd15 >= 150:
         lane_label = "Lane driver"
-        lane_note = "The player tends to create measurable lane advantages before 15 minutes."
+        lane_note = (
+            "The player tends to create measurable lane advantages before 15 minutes."
+        )
     elif avg_gd15 <= -150 and avg_xd15 <= -100:
         lane_label = "Under pressure"
         lane_note = "Early deficits are a recurring feature of the lane phase."
     elif avg_csd15 >= 6.0:
         lane_label = "Farm edge"
-        lane_note = "The player consistently builds a CS edge even without massive gold gaps."
+        lane_note = (
+            "The player consistently builds a CS edge even without massive gold gaps."
+        )
     else:
         lane_label = "Neutral lane"
         lane_note = "The lane phase is usually played to parity before the game opens."
 
-    if position in {"mid", "bot", "top"} and avg_damage_share_pct >= 27.0 and avg_gold_share_pct >= 22.0:
+    if (
+        position in {"mid", "bot", "top"}
+        and avg_damage_share_pct >= 27.0
+        and avg_gold_share_pct >= 22.0
+    ):
         role_label = "Primary carry"
         role_note = "The player is taking a large share of team resources and converting them into output."
-    elif position in {"jng", "sup"} and first_blood_involvement_pct >= 28.0 and avg_vision >= 40.0:
+    elif (
+        position in {"jng", "sup"}
+        and first_blood_involvement_pct >= 28.0
+        and avg_vision >= 40.0
+    ):
         role_label = "Setup engine"
-        role_note = "The player is heavily involved in openings and map setup for the team."
+        role_note = (
+            "The player is heavily involved in openings and map setup for the team."
+        )
     elif avg_damage_share_pct <= 19.0 and avg_gold_share_pct <= 20.0:
         role_label = "Low-resource connector"
         role_note = "The profile leans toward enabling the rest of the lineup more than carrying itself."
@@ -2108,7 +2168,9 @@ def get_player_analytics_summary(
         setup_note = "The role allocation is not centered on vision and setup burden."
     else:
         setup_label = "Standard setup"
-        setup_note = "Vision and opening involvement are close to the middle of the role."
+        setup_note = (
+            "Vision and opening involvement are close to the middle of the role."
+        )
 
     if unique_champions >= 10 and top3_champion_share_pct <= 48.0:
         pool_label = "Wide pool"
@@ -2127,7 +2189,9 @@ def get_player_analytics_summary(
         "available": True,
         "position": position,
         "games": games,
-        "wins": int(pd.to_numeric(player_df["result"], errors="coerce").fillna(0.0).sum()),
+        "wins": int(
+            pd.to_numeric(player_df["result"], errors="coerce").fillna(0.0).sum()
+        ),
         "winrate": winrate,
         "recent_games": recent_games,
         "recent_winrate": recent_winrate,
@@ -2178,13 +2242,16 @@ def get_player_champion_analytics(
         conditions.append(f"split = '{split_safe}'")
     where = " AND ".join(conditions)
 
-    total_row = query_one(
-        f"""
+    total_row = (
+        query_one(
+            f"""
         SELECT COUNT(*) AS games
         FROM players
         WHERE {where}
     """
-    ) or {"games": 0}
+        )
+        or {"games": 0}
+    )
     total_games = int(total_row.get("games") or 0)
     if total_games == 0:
         return pd.DataFrame()
@@ -2461,8 +2528,9 @@ def get_team_analytics_summary(name: str, recent_days: int = 60):
     safe = name.replace("'", "''")
     previous_start = recent_days * 2
 
-    recent_row = query_one(
-        f"""
+    recent_row = (
+        query_one(
+            f"""
         SELECT
             COUNT(*) AS games_recent,
             CAST(SUM(result) AS INTEGER) AS wins_recent,
@@ -2494,10 +2562,13 @@ def get_team_analytics_summary(name: str, recent_days: int = 60):
         WHERE LOWER(teamname) = LOWER('{safe}')
           AND game_date >= CURRENT_DATE - INTERVAL '{recent_days} days'
         """
-    ) or {}
+        )
+        or {}
+    )
 
-    previous_row = query_one(
-        f"""
+    previous_row = (
+        query_one(
+            f"""
         SELECT
             COUNT(*) AS games_previous,
             ROUND(100.0 * AVG(CAST(result AS DOUBLE)), 1) AS winrate_previous
@@ -2506,10 +2577,13 @@ def get_team_analytics_summary(name: str, recent_days: int = 60):
           AND game_date < CURRENT_DATE - INTERVAL '{recent_days} days'
           AND game_date >= CURRENT_DATE - INTERVAL '{previous_start} days'
         """
-    ) or {}
+        )
+        or {}
+    )
 
-    player_row = query_one(
-        f"""
+    player_row = (
+        query_one(
+            f"""
         SELECT
             ROUND(AVG(CAST(golddiffat15 AS DOUBLE)), 0) AS avg_gd15,
             ROUND(AVG(CAST(xpdiffat15 AS DOUBLE)), 0) AS avg_xd15,
@@ -2520,7 +2594,9 @@ def get_team_analytics_summary(name: str, recent_days: int = 60):
         WHERE LOWER(teamname) = LOWER('{safe}')
           AND game_date >= CURRENT_DATE - INTERVAL '{recent_days} days'
         """
-    ) or {}
+        )
+        or {}
+    )
 
     games_recent = int(recent_row.get("games_recent") or 0)
     winrate_recent = _safe_float(recent_row.get("winrate_recent"))
@@ -2546,10 +2622,14 @@ def get_team_analytics_summary(name: str, recent_days: int = 60):
     avg_csd15 = _safe_float(player_row.get("avg_csd15"))
     avg_vision = _safe_float(player_row.get("avg_vision"))
     avg_damage_share_pct = _safe_float(player_row.get("avg_damage_share_pct"))
-    kill_pace = round(
-        avg_total_kills_recent / avg_game_minutes_recent,
-        2,
-    ) if avg_game_minutes_recent > 0 else 0.0
+    kill_pace = (
+        round(
+            avg_total_kills_recent / avg_game_minutes_recent,
+            2,
+        )
+        if avg_game_minutes_recent > 0
+        else 0.0
+    )
     dominance_score = round(
         winrate_recent * 0.45
         + objective_control_pct * 0.25
@@ -2613,10 +2693,14 @@ def get_team_analytics_summary(name: str, recent_days: int = 60):
         early_game_note = "The team regularly builds leads before the game opens up."
     elif avg_gd15 <= -250 and avg_xd15 <= -100:
         early_game_label = "Slow starter"
-        early_game_note = "Early deficits are common; the team tends to scale back in later."
+        early_game_note = (
+            "Early deficits are common; the team tends to scale back in later."
+        )
     else:
         early_game_label = "Balanced opener"
-        early_game_note = "Early-game edges are modest and usually earned through execution."
+        early_game_note = (
+            "Early-game edges are modest and usually earned through execution."
+        )
 
     if kill_pace >= 0.95:
         tempo_label = "Skirmish heavy"
@@ -2633,7 +2717,9 @@ def get_team_analytics_summary(name: str, recent_days: int = 60):
     if blue_games >= 4 and red_games >= 4:
         if side_bias_gap >= 8.0:
             side_bias_label = "Blue leaning"
-            side_bias_note = "Results are meaningfully better on blue side in the recent sample."
+            side_bias_note = (
+                "Results are meaningfully better on blue side in the recent sample."
+            )
         elif side_bias_gap <= -8.0:
             side_bias_label = "Red resilient"
             side_bias_note = "The team is outperforming its blue-side record on red."
@@ -2646,16 +2732,22 @@ def get_team_analytics_summary(name: str, recent_days: int = 60):
 
     if objective_control_pct >= 58.0 and avg_tower_diff_recent >= 1.0:
         control_label = "Objective-led"
-        control_note = "Openers and structures are converting into reliable map control."
+        control_note = (
+            "Openers and structures are converting into reliable map control."
+        )
     elif avg_kill_diff_recent >= 4.0:
         control_label = "Snowballing"
-        control_note = "The team creates kill pressure quickly and tends to accelerate ahead."
+        control_note = (
+            "The team creates kill pressure quickly and tends to accelerate ahead."
+        )
     elif objective_control_pct <= 46.0 and avg_tower_diff_recent < 0:
         control_label = "Reactive"
         control_note = "Early objectives are often conceded before the team stabilizes."
     else:
         control_label = "Contest-ready"
-        control_note = "The team stays competitive across openings without one extreme identity."
+        control_note = (
+            "The team stays competitive across openings without one extreme identity."
+        )
 
     return {
         "games_recent": games_recent,
@@ -2971,12 +3063,18 @@ def get_game_analytics_summary(gameid: str, recent_days: int = 60):
         + _int_value(winner, "elders")
         + _int_value(winner, "void_grubs")
     )
-    objective_share_pct = round(
-        100.0 * winner_objectives / total_objectives,
-        1,
-    ) if total_objectives else 50.0
+    objective_share_pct = (
+        round(
+            100.0 * winner_objectives / total_objectives,
+            1,
+        )
+        if total_objectives
+        else 50.0
+    )
 
-    neutral_objective_diff = dragon_diff + baron_diff + herald_diff + elder_diff + grub_diff
+    neutral_objective_diff = (
+        dragon_diff + baron_diff + herald_diff + elder_diff + grub_diff
+    )
     total_kills = _int_value(team1, "teamkills") + _int_value(team2, "teamkills")
     game_minutes = round(_safe_float(winner.get("gamelength")) / 60.0, 1)
 
@@ -2987,9 +3085,7 @@ def get_game_analytics_summary(gameid: str, recent_days: int = 60):
         )
     elif winner_gd15 >= 1200 and tower_diff >= 4:
         script_label = "Clean snowball"
-        script_note = (
-            f"{winner_name} converted lane pressure into structures and never let the game reset."
-        )
+        script_note = f"{winner_name} converted lane pressure into structures and never let the game reset."
     elif objective_share_pct >= 62.0 and neutral_objective_diff >= 3:
         script_label = "Objective squeeze"
         script_note = (
@@ -2997,32 +3093,22 @@ def get_game_analytics_summary(gameid: str, recent_days: int = 60):
         )
     elif total_kills >= 35 and kill_diff <= 5:
         script_label = "High-variance scrap"
-        script_note = (
-            "The game stayed fight-heavy, and the final separation came through sharper execution."
-        )
+        script_note = "The game stayed fight-heavy, and the final separation came through sharper execution."
     else:
         script_label = "Mid-game separation"
-        script_note = (
-            f"{winner_name} created a usable edge, then widened it through cleaner mid-game decisions."
-        )
+        script_note = f"{winner_name} created a usable edge, then widened it through cleaner mid-game decisions."
 
     early_edge_team = winner_name if winner_gd15 >= 0 else loser_name
     early_edge_value = abs(winner_gd15 if winner_gd15 else loser_gd15)
     if early_edge_value >= 900:
         decisive_edge_label = "Early game lead"
-        decisive_edge_note = (
-            f"{early_edge_team} built roughly {int(round(early_edge_value))} team GD@15."
-        )
+        decisive_edge_note = f"{early_edge_team} built roughly {int(round(early_edge_value))} team GD@15."
     elif tower_diff >= 4:
         decisive_edge_label = "Structure control"
-        decisive_edge_note = (
-            f"{winner_name} finished {tower_diff} towers ahead and denied space consistently."
-        )
+        decisive_edge_note = f"{winner_name} finished {tower_diff} towers ahead and denied space consistently."
     elif neutral_objective_diff >= 3:
         decisive_edge_label = "Neutral objective grip"
-        decisive_edge_note = (
-            f"{winner_name} won the neutral-objective battle by {neutral_objective_diff}."
-        )
+        decisive_edge_note = f"{winner_name} won the neutral-objective battle by {neutral_objective_diff}."
     elif kill_diff >= 8:
         decisive_edge_label = "Fight control"
         decisive_edge_note = (
@@ -3030,9 +3116,7 @@ def get_game_analytics_summary(gameid: str, recent_days: int = 60):
         )
     else:
         decisive_edge_label = "Thin margins"
-        decisive_edge_note = (
-            "No single axis dominated; the result came from smaller edges stacking together."
-        )
+        decisive_edge_note = "No single axis dominated; the result came from smaller edges stacking together."
 
     backdrop_df = get_game_team_backdrop(gameid, recent_days=recent_days)
     if len(backdrop_df) >= 2:
@@ -3056,7 +3140,9 @@ def get_game_analytics_summary(gameid: str, recent_days: int = 60):
         profile_gap = abs(team1_score - team2_score)
         if form_favorite == winner_name:
             backdrop_label = (
-                "Result matched form" if profile_gap >= 8.0 else "Favorite held in a live matchup"
+                "Result matched form"
+                if profile_gap >= 8.0
+                else "Favorite held in a live matchup"
             )
         else:
             backdrop_label = (
@@ -3079,17 +3165,11 @@ def get_game_analytics_summary(gameid: str, recent_days: int = 60):
         winner_h2h_wins = int(h2h_summary.get("t1_wins") or 0)
         loser_h2h_wins = int(h2h_summary.get("t2_wins") or 0)
         if winner_h2h_wins > loser_h2h_wins:
-            h2h_note = (
-                f"Tracked series history also leans {winner_name} {winner_h2h_wins}-{loser_h2h_wins}."
-            )
+            h2h_note = f"Tracked series history also leans {winner_name} {winner_h2h_wins}-{loser_h2h_wins}."
         elif winner_h2h_wins < loser_h2h_wins:
-            h2h_note = (
-                f"{winner_name} won despite trailing the tracked series history {winner_h2h_wins}-{loser_h2h_wins}."
-            )
+            h2h_note = f"{winner_name} won despite trailing the tracked series history {winner_h2h_wins}-{loser_h2h_wins}."
         else:
-            h2h_note = (
-                f"The tracked series history was level at {winner_h2h_wins}-{loser_h2h_wins}."
-            )
+            h2h_note = f"The tracked series history was level at {winner_h2h_wins}-{loser_h2h_wins}."
     else:
         winner_h2h_wins = 0
         loser_h2h_wins = 0
@@ -3175,10 +3255,7 @@ def get_game_lane_matchups(gameid: str):
             t2.get("visionscore")
         )
         edge_score = (
-            gd15_signal / 225.0
-            + kda_diff / 1.4
-            + dpm_diff / 140.0
-            + vision_diff / 25.0
+            gd15_signal / 225.0 + kda_diff / 1.4 + dpm_diff / 140.0 + vision_diff / 25.0
         )
 
         if abs(edge_score) < 0.75:
@@ -3203,7 +3280,9 @@ def get_game_lane_matchups(gameid: str):
         if edge_team == "Even lane":
             edge_note = "Both players posted a broadly similar game across lane, fights, and map setup."
         elif top_driver == "lane lead":
-            edge_note = f"{edge_team} created the clearest advantage through the lane phase."
+            edge_note = (
+                f"{edge_team} created the clearest advantage through the lane phase."
+            )
         elif top_driver == "fight output":
             edge_note = f"{edge_team} separated through fight damage and conversion."
         elif top_driver == "survivability":
